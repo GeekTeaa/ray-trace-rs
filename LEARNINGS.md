@@ -375,6 +375,144 @@ In Rust:
 - The compiler enforces exclusive mutable access
 - No data races are possible at compile time
 
+## Using `Self` and Associated Types
+
+Understanding when to use `Self`, `Self::Output`, and concrete types.
+
+### `Self` vs Concrete Types
+
+**In `impl` blocks for a specific type:**
+```rust
+impl Vec3 {
+    pub fn new(x: f64, y: f64, z: f64) -> Self {  // Self = Vec3
+        Self { i: x, j: y, k: z }  // Good: constructing Vec3
+    }
+}
+```
+
+`Self` is idiomatic here because:
+- It's always the implementing type (`Vec3`)
+- Makes refactoring easier (rename the type once)
+- Constructor pattern where `Self` is conventional
+
+### `Self::Output` in Trait Implementations
+
+In trait implementations, `Self::Output` refers to the associated type:
+
+```rust
+impl Neg for Vec3 {
+    type Output = Self;  // Output = Vec3
+
+    fn neg(self) -> Self::Output {
+        Vec3::new(-self.i, -self.j, -self.k)  // Explicit type
+    }
+}
+```
+
+**Key distinction:**
+- `Self` = the implementing type (direct reference)
+- `Self::Output` = whatever `type Output = ...` says (indirect)
+
+### When to Use Each
+
+**Use concrete types (`Vec3::new(...)`) when:**
+- Constructing a specific type
+- Clarity is more important than brevity
+- The type might not have the method you're calling (like `new`)
+
+**Use `Self` when:**
+- In constructors and factory methods
+- Referring to the implementing type directly
+- Common Rust idiom in `impl` blocks
+
+**Avoid `Self::Output` unless:**
+- You're writing generic code
+- The distinction from `Self` actually matters
+- You need to refer to associated types
+
+**Example of when `Self::Output` matters:**
+```rust
+fn negate_twice<T>(value: T) -> T::Output
+where
+    T: Neg,
+    T::Output: Neg,
+{
+    let negated_once = -value;     // Returns T::Output
+    -negated_once                   // Returns <T::Output as Neg>::Output
+}
+```
+
+Without associated types, you couldn't write this generic function.
+
+### Best Practice
+
+**For non-generic code:** Use concrete types when constructing to avoid assumptions about what methods exist on associated types. Using `Vec3::new(...)` is explicit and makes no assumptions about `Self::Output` having a `new` method.
+
+## Testing with Floating Point Numbers
+
+Floating point arithmetic is inexact, so direct equality checks often fail. Use epsilon comparisons.
+
+### The `approx` Crate
+
+Add to `Cargo.toml`:
+```toml
+[dev-dependencies]
+approx = "0.5"
+```
+
+### Using `assert_relative_eq!`
+
+```rust
+use approx::assert_relative_eq;
+
+#[test]
+fn test_normalized() {
+    let v = Vec3::new(3.0, 4.0, 0.0);
+    let n = v.normalized();
+
+    assert_relative_eq!(n.length(), 1.0, epsilon = 1e-10);
+    assert_relative_eq!(n.i, 0.6, epsilon = 1e-10);
+    assert_relative_eq!(n.j, 0.8, epsilon = 1e-10);
+}
+```
+
+### Manual Epsilon Comparison
+
+For simple cases without external dependencies:
+```rust
+#[test]
+fn test_length() {
+    let v = Vec3::new(3.0, 4.0, 0.0);
+    let length = v.length();
+
+    assert!((length - 5.0).abs() < 1e-10);
+}
+```
+
+### Common Pitfalls
+
+**Don't use `assert_eq!` for floats:**
+```rust
+// BAD: May fail due to floating point precision
+assert_eq!(v.length(), 1.0);
+
+// GOOD: Use epsilon comparison
+assert_relative_eq!(v.length(), 1.0, epsilon = 1e-10);
+```
+
+**Remember: `length()` needs `sqrt()`:**
+```rust
+// WRONG: Returns squared length
+fn length(&self) -> f64 {
+    self.dot(self)
+}
+
+// CORRECT: Returns actual length
+fn length(&self) -> f64 {
+    self.dot(self).sqrt()
+}
+```
+
 ## Rust Philosophy
 
 ### Explicitness Over Magic
